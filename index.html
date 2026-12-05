@@ -1,0 +1,781 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>게스트하우스 예약관리</title>
+
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:15px;background:#f5f7fb;font-family:sans-serif}
+.header{
+background:#2563eb;
+color:#fff;
+padding:16px;
+border-radius:16px;
+margin-bottom:15px;
+}
+.card{
+background:#fff;
+padding:12px;
+border-radius:12px;
+margin-bottom:12px;
+box-shadow:0 2px 6px rgba(0,0,0,.08);
+}
+.calendar-header{
+display:flex;
+justify-content:space-between;
+align-items:center;
+margin-bottom:12px;
+}
+.calendar-grid{
+display:grid;
+grid-template-columns:repeat(7,1fr);
+gap:4px;
+}
+.week{
+text-align:center;
+font-weight:bold;
+padding:6px;
+}
+.day{
+height:54px;
+display:flex;
+align-items:center;
+justify-content:center;
+background:#fff;
+border:1px solid #ddd;
+border-radius:8px;
+cursor:pointer;
+}
+.checkin{
+background:#22c55e;
+color:white;
+font-weight:bold;
+}
+.today{
+
+    border:3px solid #facc15 !important;
+
+    font-weight:bold;
+
+}
+button{
+cursor:pointer;
+border:none;
+padding:10px;
+border-radius:8px;
+}
+
+.fab{
+position:fixed;
+right:20px;
+bottom:20px;
+width:60px;
+height:60px;
+border-radius:50%;
+background:#2563eb;
+color:white;
+font-size:28px;
+}
+
+.modal{
+display:none;
+position:fixed;
+inset:0;
+background:rgba(0,0,0,.5);
+z-index:999;
+}
+
+.modal-content{
+position:absolute;
+left:50%;
+top:50%;
+transform:translate(-50%,-50%);
+width:92%;
+max-width:420px;
+max-height:85vh;
+background:white;
+border-radius:15px;
+display:flex;
+flex-direction:column;
+overflow:hidden;
+}
+
+.modal-body{
+padding:16px;
+overflow-y:auto;
+flex:1;
+}
+
+.modal-footer{
+padding:16px;
+border-top:1px solid #eee;
+}
+
+input{
+width:100%;
+padding:12px;
+margin-bottom:10px;
+}
+
+.save-btn{
+width:100%;
+height:50px;
+background:#2563eb;
+color:#fff;
+}
+
+.edit-btn{
+background:#f59e0b;
+color:#fff;
+margin-right:5px;
+}
+
+.delete-btn{
+background:#dc2626;
+color:#fff;
+}
+
+.success{
+color:#15803d;
+font-weight:bold;
+}
+
+.error{
+color:#dc2626;
+font-weight:bold;
+}
+</style>
+</head>
+
+<body>
+
+<div class="header">
+<h2>🏠 게스트하우스 예약관리</h2>
+객실 1개 운영
+</div>
+
+<div class="card">
+<button onclick="backupData()">📥 백업</button>
+<button onclick="restoreClick()">📤 복원</button>
+<input type="file" id="restoreFile" accept=".json" style="display:none">
+</div>
+
+<div class="card">
+
+<div class="card">
+
+🟢 예약 시작일
+
+🟨 오늘
+
+📅 날짜를 누르면 예약정보 확인
+
+</div>
+
+<div class="calendar-header">
+
+<button onclick="changeMonth(-1)">◀</button>
+
+<h3 id="monthTitle"></h3>
+
+<button onclick="changeMonth(1)">▶</button>
+
+</div>
+
+<div id="calendar"></div>
+
+</div>
+
+<div id="detail" class="card">
+날짜를 선택하세요.
+</div>
+
+<button class="fab" onclick="newReservation()">+</button>
+
+<div id="modal" class="modal">
+
+<div class="modal-content">
+
+<div class="modal-body">
+
+<h3 id="modalTitle">예약 등록</h3>
+
+<input id="guest" placeholder="예약자명">
+
+<input id="phone" placeholder="연락처">
+
+<label>체크인</label>
+<input id="checkin" type="date">
+
+<label>체크아웃</label>
+<input id="checkout" type="date">
+
+<input id="price"
+type="number"
+placeholder="숙박요금">
+
+<div id="availabilityInfo"></div>
+
+</div>
+
+<div class="modal-footer">
+
+<button id="saveBtn"
+class="save-btn">
+
+저장
+
+</button>
+
+</div>
+
+</div>
+
+</div>
+
+<script>
+
+let reservations =
+JSON.parse(
+localStorage.getItem(
+'reservations'
+)
+) || [];
+
+let editingId = null;
+
+let currentDate =
+new Date();
+
+function saveData(){
+
+localStorage.setItem(
+'reservations',
+JSON.stringify(
+reservations
+)
+);
+
+}
+
+function backupData(){
+
+const backup={
+
+version:1,
+
+date:new Date().toISOString(),
+
+reservations
+
+};
+
+const blob=
+new Blob(
+[JSON.stringify(backup,null,2)],
+{type:'application/json'}
+);
+
+const url=
+URL.createObjectURL(blob);
+
+const a=
+document.createElement('a');
+
+a.href=url;
+
+a.download=
+'guesthouse-backup.json';
+
+a.click();
+
+URL.revokeObjectURL(url);
+
+}
+
+function restoreClick(){
+
+document
+.getElementById(
+'restoreFile'
+)
+.click();
+
+}
+
+document
+.getElementById(
+'restoreFile'
+)
+.addEventListener(
+'change',
+e=>{
+
+const file=
+e.target.files[0];
+
+if(!file) return;
+
+const reader=
+new FileReader();
+
+reader.onload=
+function(event){
+
+try{
+
+const data=
+JSON.parse(
+event.target.result
+);
+
+if(
+!Array.isArray(
+data.reservations
+)
+){
+alert('백업파일 오류');
+return;
+}
+
+reservations=
+data.reservations;
+
+saveData();
+
+renderCalendar();
+
+alert('복원 완료');
+
+}
+catch{
+alert(
+'복원 실패'
+);
+}
+
+};
+
+reader.readAsText(file);
+
+});
+
+function openModal(){
+
+document
+.getElementById(
+'modal'
+)
+.style.display='block';
+
+document.body.style.overflow='hidden';
+
+}
+
+function closeModal(){
+
+document
+.getElementById(
+'modal'
+)
+.style.display='none';
+
+document.body.style.overflow='auto';
+
+}
+
+function clearForm(){
+
+guest.value='';
+phone.value='';
+checkin.value='';
+checkout.value='';
+price.value='';
+
+editingId=null;
+
+availabilityInfo.innerHTML='';
+
+}
+
+function newReservation(){
+
+clearForm();
+
+modalTitle.innerText=
+'예약 등록';
+
+openModal();
+
+}
+
+function editReservation(id){
+
+const r=
+reservations.find(
+x=>x.id===id
+);
+
+if(!r) return;
+
+editingId=id;
+
+guest.value=r.guest||'';
+phone.value=r.phone||'';
+checkin.value=r.checkin||'';
+checkout.value=r.checkout||'';
+price.value=r.price||'';
+
+modalTitle.innerText=
+'예약 수정';
+
+openModal();
+
+}
+
+function deleteReservation(id){
+
+if(
+!confirm(
+'예약을 삭제하시겠습니까?'
+)
+){
+return;
+}
+
+reservations=
+reservations.filter(
+x=>x.id!==id
+);
+
+saveData();
+
+renderCalendar();
+
+detail.innerHTML=
+'날짜를 선택하세요.';
+
+}
+
+saveBtn.addEventListener(
+'click',
+()=>{
+
+const guestName=
+guest.value.trim();
+
+const ci=
+checkin.value;
+
+const co=
+checkout.value;
+
+if(!guestName||
+!ci||
+!co){
+
+alert(
+'필수항목 입력'
+);
+
+return;
+}
+
+const ciDate=
+new Date(ci);
+
+const coDate=
+new Date(co);
+
+if(
+coDate<=ciDate
+){
+
+alert(
+'체크아웃 날짜 확인'
+);
+
+return;
+}
+
+const conflict=
+reservations.find(r=>{
+
+if(
+editingId &&
+r.id===editingId
+){
+return false;
+}
+
+return (
+ciDate < new Date(r.checkout)
+&&
+coDate > new Date(r.checkin)
+);
+
+});
+
+if(conflict){
+
+alert(
+'예약 중복입니다.'
+);
+
+return;
+}
+
+if(editingId){
+
+const target=
+reservations.find(
+x=>x.id===editingId
+);
+
+target.guest=guestName;
+target.phone=phone.value;
+target.checkin=ci;
+target.checkout=co;
+target.price=price.value;
+
+}else{
+
+reservations.push({
+
+id:Date.now(),
+
+guest:guestName,
+
+phone:phone.value,
+
+checkin:ci,
+
+checkout:co,
+
+price:price.value
+
+});
+
+}
+
+saveData();
+
+renderCalendar();
+
+closeModal();
+
+});
+
+function renderCalendar(){
+
+    calendar.innerHTML='';
+
+    const y =
+    currentDate.getFullYear();
+
+    const m =
+    currentDate.getMonth();
+
+    monthTitle.innerText =
+    `${y}년 ${m+1}월`;
+
+    const grid =
+    document.createElement('div');
+
+    grid.className =
+    'calendar-grid';
+
+    ['일','월','화','수','목','금','토']
+    .forEach(d=>{
+
+        const el =
+        document.createElement('div');
+
+        el.className='week';
+
+        el.innerText=d;
+
+        grid.appendChild(el);
+
+    });
+
+    const first =
+    new Date(y,m,1).getDay();
+
+    const last =
+    new Date(y,m+1,0).getDate();
+
+    for(let i=0;i<first;i++){
+
+        grid.appendChild(
+        document.createElement('div')
+        );
+
+    }
+
+    for(let d=1; d<=last; d++){
+
+        const cell =
+        document.createElement('div');
+
+        cell.className =
+        'day';
+
+        cell.innerText=d;
+
+        const current =
+        new Date(y,m,d);
+
+        current.setHours(
+          0,0,0,0
+        );
+
+        const today =
+        new Date();
+
+        today.setHours(
+          0,0,0,0
+        );
+
+        if(
+          current.getTime() ===
+          today.getTime()
+        ){
+
+            cell.classList.add(
+            'today'
+            );
+
+        }
+
+        reservations.forEach(r=>{
+
+            const ci =
+            new Date(r.checkin);
+
+            ci.setHours(
+              0,0,0,0
+            );
+
+            if(
+              current.getTime() ===
+              ci.getTime()
+            ){
+
+                cell.classList.add(
+                'checkin'
+                );
+
+            }
+
+        });
+
+        cell.onclick =
+        ()=>showDetail(
+          y,
+          m,
+          d
+        );
+
+        grid.appendChild(
+          cell
+        );
+
+    }
+
+    calendar.appendChild(
+      grid
+    );
+
+}
+
+function showDetail(y,m,d){
+
+const target=
+new Date(y,m,d);
+
+target.setHours(0,0,0,0);
+
+const reservation=
+reservations.find(r=>{
+
+const ci=
+new Date(r.checkin);
+
+const co=
+new Date(r.checkout);
+
+ci.setHours(0,0,0,0);
+co.setHours(0,0,0,0);
+
+return (
+target>=ci &&
+target<co
+);
+
+});
+
+if(!reservation){
+
+detail.innerHTML=
+`${y}-${m+1}-${d}<br><br>예약 가능한 날짜입니다.`;
+
+return;
+
+}
+
+detail.innerHTML=`
+
+<h3>${reservation.guest}</h3>
+
+📞 ${reservation.phone||''}<br>
+
+📅 ${reservation.checkin}
+~
+${reservation.checkout}<br>
+
+💰 ${reservation.price||0}원
+
+<br><br>
+
+<button
+class="edit-btn"
+onclick="editReservation(${reservation.id})">
+
+수정
+
+</button>
+
+<button
+class="delete-btn"
+onclick="deleteReservation(${reservation.id})">
+
+삭제
+
+</button>
+
+`;
+
+}
+
+function changeMonth(step){
+
+currentDate=
+new Date(
+currentDate.getFullYear(),
+currentDate.getMonth()+step,
+1
+);
+
+renderCalendar();
+
+}
+
+renderCalendar();
+
+</script>
+
+</body>
+</html>
